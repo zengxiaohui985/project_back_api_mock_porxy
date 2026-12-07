@@ -1,0 +1,29 @@
+stages:
+  - code_check
+findbugs:
+  image: maven:3-jdk-11
+  variables:
+    SONAR_USER_HOME: "${CI_PROJECT_DIR}/.sonar"  # Defines the location of the analysis task cache
+    GIT_DEPTH: "0"  # Tells git to fetch all the branches of the project, required by the analysis
+  cache:
+    key: "${CI_JOB_NAME}"
+    paths:
+      - .sonar/cache
+  stage: code_check
+  before_script:
+    - rm -fr $HOME/.m2/settings.xml
+    - mkdir -p $HOME/.m2
+    - echo "<?xml version=\"1.0\" encoding=\"UTF-8\"?><settings xmlns=\"http://maven.apache.org/SETTINGS/1.0.0\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"xsi:schemaLocation=\"http://maven.apache.org/SETTINGS/1.0.0 http://maven.apache.org/xsd/settings-1.0.0.xsd\"><profiles><profile><id>tongban</id><repositories><repository><id>nexus</id><name>Nexus Snapshot Repository</name><url>http://192.168.2.185:8081/repository/maven-public/</url><releases><enabled>true</enabled></releases><snapshots><enabled>true</enabled></snapshots></repository></repositories></profile></profiles><activeProfiles><activeProfile>jdk1.8</activeProfile><activeProfile>tongban</activeProfile></activeProfiles><mirrors><mirror><id>nexus1</id><mirrorOf>*</mirrorOf><name>Nexus</name><url>$MAVEN_REPOSITORY_URL</url></mirror></mirrors></settings>" >> $HOME/.m2/settings.xml
+    - mvn clean install
+  only:
+    refs:
+      - master
+      - merge_requests
+  script:
+    - echo 'sonarqube_scan'
+    - mvn --batch-mode verify org.sonarsource.scanner.maven:sonar-maven-plugin:3.9.1.2184:sonar -Dsonar.qualitygate.wait=true -Dsonar.host.url=$SONAR_HOST_URL -Dsonar.login=$SONAR_LOGIN -Dsonar.projectKey=$CI_PROJECT_NAME -Dsonar.projectName=$CI_PROJECT_NAME -Dsonar.exclusions=**/target/**,**/test/** -Dsonar.core.codeCoveragePlugin=jacoco -Dsonar.coverage.jacoco.xmlReportPaths=${CI_PROJECT_DIR}/report-aggregate/target/site/jacoco/jacoco.xml
+  artifacts:
+    when: always
+    reports:
+      junit:
+        - $CI_PROJECT_NAME/**/target/surefire-reports/TEST-*.xml
